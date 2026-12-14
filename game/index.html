@@ -1,41 +1,746 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Lantern Lagoon</title>
 <style>
-  body, html {
+  :root {
+    --bg-deep: #030814;
+    --bg-surface: rgba(10, 22, 40, 0.85);
+    --bg-surface-glass: rgba(10, 22, 40, 0.65);
+    --border-glow: rgba(0, 240, 255, 0.25);
+    --accent-cyan: #00f0ff;
+    --accent-amber: #ffb703;
+    --accent-green: #2ec4b6;
+    --text-main: #e2e8f0;
+    --text-muted: #94a3b8;
+    --shadow-glow: 0 0 20px rgba(0, 240, 255, 0.15);
+    --panel-radius: 12px;
+  }
+
+  * {
+    box-sizing: border-box;
     margin: 0;
     padding: 0;
-    width: 100%;
-    height: 100%;
-    background: #050814;
-    overflow: hidden;
-    font-family: system-ui, sans-serif;
+    user-select: none;
   }
-  canvas#game {
-    display: block;
+
+  body {
+    background-color: var(--bg-deep);
+    color: var(--text-main);
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     width: 100vw;
     height: 100vh;
-    touch-action: none;
-  }
-  #status {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
     overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+
+  #gameContainer {
+    position: relative;
+    width: 1280px;
+    height: 720px;
+    max-width: 100vw;
+    max-height: 100vh;
+    aspect-ratio: 16 / 9;
+    box-shadow: 0 0 50px rgba(0, 0, 0, 0.9);
+    background: #02050a;
+    overflow: hidden;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .hidden {
+    display: none !important;
+  }
+
+  /* HUD Overlays Layer */
+  .hud-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    font-size: 14px;
+    line-height: 1.4;
+  }
+
+  .interactive {
+    pointer-events: auto;
+  }
+
+  /* Panels */
+  .panel {
+    background: var(--bg-surface);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid var(--border-glow);
+    border-radius: var(--panel-radius);
+    box-shadow: var(--shadow-glow);
+    padding: 12px 16px;
+  }
+
+  /* Top-Left Stats */
+  #hudStats {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    display: grid;
+    grid-template-columns: repeat(2, auto);
+    gap: 6px 16px;
+    font-weight: 500;
+  }
+
+  .stat-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-muted);
+  }
+
+  .stat-item span {
+    color: var(--text-main);
+    font-weight: 600;
+  }
+
+  #statCoins { color: var(--accent-amber); }
+
+  /* Top-Right Depth Meter */
+  #hudDepth {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    width: 60px;
+  }
+
+  #depthLabel {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--accent-cyan);
+    text-align: center;
+    letter-spacing: 0.5px;
+  }
+
+  #depthMeter {
+    position: relative;
+    width: 12px;
+    height: 120px;
+    background: rgba(0, 0, 0, 0.5);
+    border: 1px solid var(--border-glow);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+
+  #depthFill {
+    position: absolute;
+    bottom: 0;
+    width: 100%;
+    height: 0%;
+    background: linear-gradient(to top, var(--accent-cyan), #3a86ff);
+    transition: height 0.1s linear;
+  }
+
+  /* Bottom-Left Catch Log */
+  #hudLog {
+    position: absolute;
+    bottom: 16px;
+    left: 16px;
+    width: 320px;
+    max-height: 160px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  #hudLog h3 {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--accent-cyan);
+    margin-bottom: 6px;
+    border-bottom: 1px solid rgba(0, 240, 255, 0.15);
+    padding-bottom: 4px;
+  }
+
+  #logList {
+    list-style: none;
+    overflow-y: auto;
+    max-height: 110px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-right: 4px;
+  }
+
+  #logList::-webkit-scrollbar {
+    width: 4px;
+  }
+  #logList::-webkit-scrollbar-thumb {
+    background: var(--border-glow);
+    border-radius: 2px;
+  }
+
+  .log-entry {
+    font-size: 12px;
+    color: var(--text-muted);
+    animation: fadeIn 0.3s ease;
+  }
+
+  .log-entry.rare {
+    color: var(--accent-amber);
+    text-shadow: 0 0 8px rgba(255, 183, 3, 0.3);
+  }
+
+  /* Bottom-Right Controls Hint */
+  #hudHelp {
+    position: absolute;
+    bottom: 16px;
+    right: 16px;
+    font-size: 12px;
+    color: var(--text-muted);
+    max-width: 280px;
+    text-align: right;
+    background: var(--bg-surface-glass);
+    padding: 10px 14px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.05);
+  }
+
+  /* Top-Center Action Buttons */
+  #hudTopCenter {
+    position: absolute;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 10px;
+  }
+
+  .hud-btn {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-glow);
+    color: var(--text-main);
+    padding: 8px 16px;
+    border-radius: 20px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    box-shadow: var(--shadow-glow);
+  }
+
+  .hud-btn:hover {
+    background: rgba(0, 240, 255, 0.15);
+    border-color: var(--accent-cyan);
+    transform: translateY(-1px);
+  }
+
+  .hud-btn:active {
+    transform: translateY(1px);
+  }
+
+  /* Center Banner */
+  #banner {
+    position: absolute;
+    top: 25%;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(3, 8, 20, 0.9);
+    border: 2px solid var(--accent-cyan);
+    border-radius: 12px;
+    padding: 16px 32px;
+    text-align: center;
+    box-shadow: 0 0 30px rgba(0, 240, 255, 0.3);
+    animation: bannerPop 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    z-index: 10;
+  }
+
+  #banner h2 {
+    font-size: 22px;
+    color: var(--accent-cyan);
+    margin-bottom: 4px;
+    text-shadow: 0 0 10px rgba(0, 240, 255, 0.5);
+  }
+
+  #banner p {
+    font-size: 14px;
+    color: var(--text-muted);
+  }
+
+  /* Tension Bar (Reeling) */
+  #tensionWrap {
+    position: absolute;
+    bottom: 80px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 360px;
+    height: 24px;
+    background: rgba(0, 0, 0, 0.6);
+    border: 1px solid var(--border-glow);
+    border-radius: 12px;
+    overflow: hidden;
+    padding: 3px;
+  }
+
+  #tensionBarTrack {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 8px;
+  }
+
+  #tensionFill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    height: 100%;
+    width: 50%;
+    background: var(--accent-cyan);
+    border-radius: 6px;
+    transition: width 0.05s linear, background-color 0.2s ease;
+  }
+
+  #tensionZone {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    left: 40%;
+    width: 25%;
+    background: rgba(46, 196, 182, 0.35);
+    border-left: 2px dashed var(--accent-green);
+    border-right: 2px dashed var(--accent-green);
+    pointer-events: none;
+  }
+
+  /* Charge Bar */
+  #chargeWrap {
+    position: absolute;
+    bottom: 116px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 240px;
+    height: 14px;
+    background: rgba(0, 0, 0, 0.6);
+    border: 1px solid var(--border-glow);
+    border-radius: 7px;
+    overflow: hidden;
+    padding: 2px;
+  }
+
+  #chargeFill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    height: 100%;
+    width: 0%;
+    background: var(--accent-amber);
+    border-radius: 5px;
+  }
+
+  /* Overlays / Modals */
+  .overlay-screen {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    z-index: 100;
+  }
+
+  /* Title Screen */
+  #titleScreen {
+    background: radial-gradient(circle at center, rgba(3, 8, 20, 0) 0%, rgba(3, 8, 20, 0.35) 100%);
+    backdrop-filter: blur(1px);
+    -webkit-backdrop-filter: blur(1px);
+    text-align: center;
+  }
+
+  #titleScreen h1 {
+    font-size: 56px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    background: linear-gradient(135deg, var(--text-main), var(--accent-cyan));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    text-shadow: 0 0 40px rgba(0, 240, 255, 0.6);
+    margin-bottom: 8px;
+    animation: titleGlow 3s ease-in-out infinite alternate;
+  }
+
+  #titleScreen p {
+    font-size: 18px;
+    color: var(--text-muted);
+    margin-bottom: 28px;
+    letter-spacing: 1px;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+  }
+
+  .menu-btn-group {
+    display: flex;
+    gap: 16px;
+  }
+
+  .title-chips {
+    display: flex;
+    gap: 10px;
+    margin-top: 24px;
+    justify-content: center;
+  }
+
+  .chip {
+    background: rgba(10, 22, 40, 0.6);
+    border: 1px solid var(--border-glow);
+    color: var(--text-muted);
+    font-size: 11px;
+    padding: 4px 12px;
+    border-radius: 12px;
+    letter-spacing: 0.5px;
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  }
+
+  /* Shop & Journal Panels */
+  #shopPanel, #journalPanel {
+    background: rgba(3, 8, 20, 0.22);
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+  }
+
+  .modal-panel {
+    background: rgba(10, 22, 40, 0.82);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid var(--border-glow);
+    border-radius: 16px;
+    width: 700px;
+    max-width: 90vw;
+    height: 520px;
+    max-height: 85vh;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 0 50px rgba(0, 0, 0, 0.5), var(--shadow-glow);
+    overflow: hidden;
+  }
+
+  .primary-btn {
+    background: linear-gradient(135deg, var(--accent-cyan), #0077b6);
+    color: #fff;
+    border: none;
+    padding: 14px 36px;
+    font-size: 18px;
+    font-weight: 700;
+    border-radius: 30px;
+    cursor: pointer;
+    box-shadow: 0 0 25px rgba(0, 240, 255, 0.4);
+    transition: all 0.2s ease;
+  }
+
+  .primary-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 0 35px rgba(0, 240, 255, 0.7);
+  }
+
+  .secondary-btn {
+    background: var(--bg-surface);
+    color: var(--text-main);
+    border: 1px solid var(--border-glow);
+    padding: 14px 28px;
+    font-size: 18px;
+    font-weight: 600;
+    border-radius: 30px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .secondary-btn:hover {
+    background: rgba(0, 240, 255, 0.15);
+    border-color: var(--accent-cyan);
+    transform: translateY(-2px);
+  }
+
+  /* Shop & Journal Panels */
+  .modal-panel {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-glow);
+    border-radius: 16px;
+    width: 700px;
+    max-width: 90vw;
+    height: 520px;
+    max-height: 85vh;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 0 50px rgba(0, 0, 0, 0.8), var(--shadow-glow);
+    overflow: hidden;
+  }
+
+  .modal-header {
+    padding: 20px 24px;
+    border-bottom: 1px solid rgba(0, 240, 255, 0.15);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .modal-header h2 {
+    font-size: 20px;
+    color: var(--accent-cyan);
+  }
+
+  .modal-body {
+    padding: 20px 24px;
+    flex: 1;
+    overflow-y: auto;
+  }
+
+  .modal-footer {
+    padding: 16px 24px;
+    border-top: 1px solid rgba(0, 240, 255, 0.15);
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  /* Shop Items */
+  #shopItems {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 16px;
+  }
+
+  .shop-card {
+    background: rgba(5, 12, 25, 0.7);
+    border: 1px solid var(--border-glow);
+    border-radius: 10px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    transition: all 0.2s ease;
+  }
+
+  .shop-card:hover {
+    border-color: var(--accent-cyan);
+    box-shadow: var(--shadow-glow);
+  }
+
+  .shop-card h4 {
+    font-size: 15px;
+    color: var(--text-main);
+  }
+
+  .shop-card p {
+    font-size: 12px;
+    color: var(--text-muted);
+    flex: 1;
+  }
+
+  .shop-card .price {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--accent-amber);
+  }
+
+  .buy-btn {
+    background: rgba(0, 240, 255, 0.15);
+    border: 1px solid var(--accent-cyan);
+    color: var(--accent-cyan);
+    padding: 8px;
+    border-radius: 6px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .buy-btn:hover:not(:disabled) {
+    background: var(--accent-cyan);
+    color: #030814;
+  }
+
+  .buy-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    border-color: var(--border-glow);
+    color: var(--text-muted);
+  }
+
+  /* Journal Grid */
+  #journalGrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 16px;
+  }
+
+  .journal-card {
+    background: rgba(5, 12, 25, 0.7);
+    border: 1px solid var(--border-glow);
+    border-radius: 10px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    align-items: center;
+    text-align: center;
+  }
+
+  .journal-card.locked {
+    opacity: 0.4;
+    border-style: dashed;
+  }
+
+  .journal-card h4 {
+    font-size: 14px;
+    color: var(--text-main);
+  }
+
+  .journal-card p {
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  /* Animations */
+  @keyframes titleGlow {
+    0% { text-shadow: 0 0 20px rgba(0, 240, 255, 0.3); }
+    100% { text-shadow: 0 0 50px rgba(0, 240, 255, 0.7), 0 0 80px rgba(0, 240, 255, 0.3); }
+  }
+
+  @keyframes bannerPop {
+    0% { transform: translate(-50%, -20px); opacity: 0; }
+    100% { transform: translate(-50%, 0); opacity: 1; }
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: translateY(0); }
   }
 </style>
 </head>
 <body>
-<canvas id="game"></canvas>
-<p id="status" aria-live="polite"></p>
-<script type="module" src="./src/main.js"></script>
+
+<div id="gameContainer">
+  <!-- Game Canvas -->
+  <canvas id="gameCanvas" width="1280" height="720"></canvas>
+
+  <!-- HUD Overlays Layer -->
+  <div class="hud-layer">
+    <!-- Top-Left Stats -->
+    <div id="hudStats" class="panel">
+      <div class="stat-item">Coins: <span id="statCoins">0</span></div>
+      <div class="stat-item">Caught: <span id="statCaught">0</span></div>
+      <div class="stat-item">Day: <span id="statDay">1</span></div>
+      <div class="stat-item">Time: <span id="statClock">20:00</span></div>
+      <div class="stat-item">Tide: <span id="statTide">Calm</span></div>
+      <div class="stat-item">Quest: <span id="statQuest">None</span></div>
+    </div>
+
+    <!-- Top-Right Depth Meter -->
+    <div id="hudDepth" class="panel">
+      <div id="depthLabel">0m</div>
+      <div id="depthMeter">
+        <div id="depthFill"></div>
+      </div>
+    </div>
+
+    <!-- Top-Center Action Buttons -->
+    <div id="hudTopCenter">
+      <button id="btnShop" class="hud-btn interactive">Shop</button>
+      <button id="btnJournal" class="hud-btn interactive">Journal</button>
+      <button id="btnSound" class="hud-btn interactive">Sound: ON</button>
+    </div>
+
+    <!-- Bottom-Left Catch Log -->
+    <div id="hudLog" class="panel">
+      <h3>Catch Log</h3>
+      <ul id="logList">
+        <li class="log-entry">Welcome to Lantern Lagoon. Cast your line into the depths.</li>
+      </ul>
+    </div>
+
+    <!-- Bottom-Right Controls Hint -->
+    <div id="hudHelp">
+      Hold SPACE/mouse to charge cast, release to cast. Click at bite, hold to reel, keep tension in the green!
+    </div>
+
+    <!-- Charge Bar -->
+    <div id="chargeWrap" class="hidden">
+      <div id="chargeFill"></div>
+    </div>
+
+    <!-- Tension Bar -->
+    <div id="tensionWrap" class="hidden">
+      <div id="tensionBarTrack">
+        <div id="tensionZone"></div>
+        <div id="tensionFill"></div>
+      </div>
+    </div>
+
+    <!-- Center Banner -->
+    <div id="banner" class="hidden">
+      <h2 id="bannerTitle">Night Fall</h2>
+      <p id="bannerSub">Bioluminescent activity increasing...</p>
+    </div>
+  </div>
+
+  <!-- Title Screen Overlay -->
+  <div id="titleScreen" class="overlay-screen">
+    <h1>LANTERN LAGOON</h1>
+    <p>Nocturnal Bioluminescent Fishing</p>
+    <div class="menu-btn-group">
+      <button id="btnPlay" class="primary-btn interactive">Play</button>
+      <button id="btnShopTitle" class="secondary-btn interactive">Shop</button>
+    </div>
+    <div class="title-chips">
+      <span class="chip">16 species</span>
+      <span class="chip">4 depth zones</span>
+      <span class="chip">Shop & quests</span>
+    </div>
+  </div>
+
+  <!-- Shop Panel Overlay -->
+  <div id="shopPanel" class="overlay-screen hidden">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2>Lagoon Outfitters & Upgrades</h2>
+        <div class="stat-item">Coins: <span id="shopCoins">0</span></div>
+      </div>
+      <div class="modal-body">
+        <div id="shopItems">
+          <!-- Dynamically populated shop items -->
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btnCloseShop" class="secondary-btn interactive">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Journal Panel Overlay -->
+  <div id="journalPanel" class="overlay-screen hidden">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2>Species Journal</h2>
+      </div>
+      <div class="modal-body">
+        <div id="journalGrid">
+          <!-- Dynamically populated journal items -->
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btnCloseJournal" class="secondary-btn interactive">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="src/main.js"></script>
 </body>
 </html>
