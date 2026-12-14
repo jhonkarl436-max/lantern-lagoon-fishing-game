@@ -1,31 +1,45 @@
-import { cp, mkdir } from 'node:fs/promises';
-import { writeFileSync } from 'node:fs';
-import { resolve, join } from 'node:path';
+/**
+ * Usage: mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts ; serve with node serve.ts.
+ */
+
+import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
 
-const caps = {
-  text_max_bytes: 163840,
-  screenshots: { max: 4, max_bytes: 262144 },
-  game_max_files: 993,
-  game_max_bytes: 50331648,
-  game_path_max_bytes: 1000
-};
+const __filename: string = fileURLToPath(import.meta.url);
+const __dirname: string = dirname(__filename);
 
-async function main() {
-  const root = process.cwd();
-  const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? resolve(root, 'output');
+const out: string = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
-  await mkdir(outputDir, { recursive: true });
+try {
+  mkdirSync(out, { recursive: true });
 
-  // Copy game/ and screenshots/ beside main.ts to outputDir
-  await cp(resolve(root, 'game'), join(outputDir, 'game'), { recursive: true });
-  await cp(resolve(root, 'screenshots'), join(outputDir, 'screenshots'), { recursive: true, force: true }).catch(() => {});
+  const gameSrc: string = join(__dirname, 'game');
+  const gameDest: string = join(out, 'game');
+  if (existsSync(gameSrc)) {
+    cpSync(gameSrc, gameDest, { recursive: true });
+  }
 
-  const dossierData = buildDossier(outputDir, caps);
-  writeFileSync(join(outputDir, 'dossier.json'), dossierData);
-}
+  const screenshotsDest: string = join(out, 'screenshots');
+  mkdirSync(screenshotsDest, { recursive: true });
 
-main().catch((err) => {
-  console.error(err);
+  const screenshotsSrc: string = join(__dirname, 'screenshots');
+  if (existsSync(screenshotsSrc)) {
+    cpSync(screenshotsSrc, screenshotsDest, { recursive: true });
+  }
+
+  const caps = {
+    text_max_bytes: 163840,
+    screenshots: { max: 4, max_bytes: 262144 },
+    game_max_files: 993,
+    game_max_bytes: 50331648,
+    game_path_max_bytes: 1000
+  };
+
+  const dossierContent: string = buildDossier(out, caps);
+  writeFileSync(join(out, 'dossier.json'), dossierContent, 'utf-8');
+} catch (err: unknown) {
+  console.error('Error executing main.ts build process:', err);
   process.exitCode = 1;
-});
+}
